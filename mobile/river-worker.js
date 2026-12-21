@@ -1,0 +1,2 @@
+importScripts('wasm/river.js');
+self.onmessage=async ({data})=>{try{const logs=[];const m=await createRiverSolver({locateFile:p=>'wasm/'+p,print:s=>logs.push(s),printErr:s=>logs.push(s)});m.FS.writeFile('/config.json',JSON.stringify(data.config));m.callMain(['--config','/config.json','--algo','cfr+','--iters','500','--dump-strategy','/strategy.json']);const result=JSON.parse(m.FS.readFile('/strategy.json',{encoding:'utf8'}));self.postMessage({result,logs});}catch(e){self.postMessage({error:String(e)})}};
