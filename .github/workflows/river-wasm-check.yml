@@ -20,6 +20,31 @@ jobs:
       - name: Smoke test
         run: |
           node -e 'require("./wasm/river.js")().then(m=>m.callMain(["--help"]))'
+      - name: Compare native and WebAssembly strategy
+        run: |
+          cmake -S cpp -B /tmp/native
+          cmake --build /tmp/native -j2
+          echo '{"board":["Ks","Th","7s","4d","2s"],"pot":100,"stack":100,"bet_sizes":[0.5,1],"include_all_in":true,"max_raises":1,"players":[{"hands":["AsKd","AhKc"],"weights":[1,1]},{"hands":["QsQh","JcJd"],"weights":[1,1]}]}' > /tmp/subgame.json
+          /tmp/native/river_solver_optimized --config /tmp/subgame.json --algo cfr+ --iters 500 --dump-strategy /tmp/native.json
+          node -e 'const fs=require("fs");require("./wasm/river.js")().then(m=>{m.FS.writeFile("/config.json",fs.readFileSync("/tmp/subgame.json"));m.callMain(["--config","/config.json","--algo","cfr+","--iters","500","--dump-strategy","/strategy.json"]);fs.writeFileSync("/tmp/wasm.json",m.FS.readFile("/strategy.json"));}).catch(e=>{console.error(e);process.exitCode=1})'
+          python - <<'PY'
+          import json, math
+          a=json.load(open('/tmp/native.json'))
+          b=json.load(open('/tmp/wasm.json'))
+          def compare(a,b):
+              if isinstance(a,dict):
+                  assert a.keys()==b.keys()
+                  for k in a: compare(a[k],b[k])
+              elif isinstance(a,list):
+                  assert len(a)==len(b)
+                  for x,y in zip(a,b): compare(x,y)
+              elif isinstance(a,(int,float)):
+                  assert math.isclose(a,b,abs_tol=0.002,rel_tol=0.002),(a,b)
+              else: assert a==b
+          assert a['players'][0]['profile']['root']['strategy']
+          compare(a,b)
+          print('Native/WASM strategy parity passed')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: river-wasm
