@@ -5,6 +5,8 @@ on:
       - 'cpp/**'
       - '.github/workflows/river-wasm-check.yml'
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -45,6 +47,19 @@ jobs:
           compare(a,b)
           print('Native/WASM strategy parity passed')
           PY
+      - name: Publish validated browser assets
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p mobile/wasm
+          cp wasm/river.js wasm/river.wasm mobile/wasm/
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add mobile/wasm
+          if ! git diff --cached --quiet; then
+            git commit -m "build: publish validated river solver"
+            git pull --rebase origin main
+            git push origin main
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: river-wasm
