@@ -1,0 +1,26 @@
+name: River WebAssembly feasibility
+on:
+  push:
+    paths:
+      - 'cpp/**'
+      - '.github/workflows/river-wasm-check.yml'
+  workflow_dispatch:
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compiler
+        run: sudo apt-get update && sudo apt-get install -y emscripten
+      - name: Build original solver for browser
+        run: |
+          mkdir -p wasm
+          em++ -std=c++17 -O2 -fexceptions cpp/src/cards.cpp cpp/src/river_game.cpp cpp/src/vector_eval.cpp cpp/src/mccfr.cpp cpp/src/subgame_config.cpp cpp/src/trainer.cpp cpp/src/main.cpp -sMODULARIZE=1 -sEXPORT_NAME=createRiverSolver -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS='["FS","callMain"]' -sINVOKE_RUN=0 -o wasm/river.js
+      - name: Smoke test
+        run: |
+          node -e 'require("./wasm/river.js")().then(m=>m.callMain(["--help"]))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: river-wasm
+          path: wasm/
